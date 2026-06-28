@@ -56,10 +56,10 @@ export default function Game() {
   const rafRef = useRef<number>(0);
   const cdIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const gestureRef = useRef(usePose["gesture" as never] as unknown);
-  const rawLandmarksRef = useRef<number[][] | null>(null);
   const fpsCountRef = useRef({ frames: 0, last: 0, fps: 0 });
+  const uiUpdateRef = useRef(0);
 
-  const { gesture, poseReady, cameraError, skeletonLandmarks } = usePose(
+  const { gesture, poseReady, cameraError, skeletonLandmarks, rawLandmarks } = usePose(
     videoRef as React.RefObject<HTMLVideoElement | null>
   );
 
@@ -72,14 +72,6 @@ export default function Game() {
   });
 
   useEffect(() => { gestureRef.current = gesture; }, [gesture]);
-
-  // Build rawLandmarks from skeletonLandmarks for overlay (we need array-of-array form)
-  useEffect(() => {
-    // skeletonLandmarks is sparse; rebuild full 29-landmark array for drawing
-    // We use the fact that usePose stores smoothed internally
-    // Just pass null if no landmarks
-    rawLandmarksRef.current = null;
-  }, [skeletonLandmarks]);
 
   // Initialize Three.js
   useEffect(() => {
@@ -176,10 +168,10 @@ export default function Game() {
         ai.hitFlash = type === "JABBING" ? 10 : 14;
         ai.state = ai.hp <= 0 ? "KO" : "HIT";
         ai.stateTimer = ai.hp <= 0 ? 9999 : 350;
-        state.screenShake = type === "JABBING" ? 6 : 11;
+        state.screenShake = type === "JABBING" ? 3 : 6;
         Audio.punchHit();
         if (state.combo >= 2) Audio.combo(state.combo);
-        if (ai.hp <= 0) { Audio.ko(); state.screenShake = 18; }
+        if (ai.hp <= 0) { Audio.ko(); state.screenShake = 10; }
         state.hitEffects.push({ x: ai.x, y: ai.y - 50, timer: 600, maxTimer: 600, type: type === "JABBING" ? "jab" : "cross", text: state.combo >= 2 ? `${state.combo}x ${type === "JABBING" ? "JAB" : "CROSS"}!` : type === "JABBING" ? "JAB!" : "CROSS!" });
         gameRef.current?.spawnHitParticles(2.3, 0, false);
       } else {
@@ -231,7 +223,7 @@ export default function Game() {
         .map(fx => ({ ...fx, timer: fx.timer - dt }))
         .filter(fx => fx.timer > 0);
 
-      if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 0.07);
+      if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 0.14);
 
       const roundOver = state.ai.state === "KO" || state.player.state === "KO" || state.roundTimer <= 0;
       if (roundOver && state.phase === "FIGHTING") {
@@ -255,14 +247,19 @@ export default function Game() {
       gameRef.current.render();
     }
 
-    setUiState({
-      phase: state.phase,
-      playerHp: state.player.hp, aiHp: state.ai.hp,
-      roundTimer: state.roundTimer, combo: state.combo,
-      maxCombo: state.maxCombo, round: state.round,
-      countdown: state.countdown, fps: fpsC.fps,
-      playerScore: state.player.score, aiScore: state.ai.score,
-    });
+    // Throttle React re-renders to ~8fps — HUD doesn't need 60fps updates
+    uiUpdateRef.current += dt;
+    if (uiUpdateRef.current >= 125) {
+      uiUpdateRef.current = 0;
+      setUiState({
+        phase: state.phase,
+        playerHp: state.player.hp, aiHp: state.ai.hp,
+        roundTimer: state.roundTimer, combo: state.combo,
+        maxCombo: state.maxCombo, round: state.round,
+        countdown: state.countdown, fps: fpsC.fps,
+        playerScore: state.player.score, aiScore: state.ai.score,
+      });
+    }
 
     rafRef.current = requestAnimationFrame(gameLoop);
   }, [processGestures, startRound]);
@@ -323,7 +320,7 @@ export default function Game() {
         fps={uiState.fps}
         poseReady={poseReady}
         cameraError={cameraError}
-        rawLandmarks={rawLandmarksRef.current}
+        rawLandmarks={rawLandmarks}
       />
 
       {/* Right: Game Area */}

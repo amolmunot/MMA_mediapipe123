@@ -58,6 +58,7 @@ export function usePose(videoRef: React.RefObject<HTMLVideoElement | null>) {
     blocking: false, dodgingLeft: false, dodgingRight: false,
   });
   const [skeletonLandmarks, setSkeletonLandmarks] = useState<SkeletonLandmarks>([]);
+  const [rawLandmarks, setRawLandmarks] = useState<number[][] | null>(null);
 
   const landmarkerRef = useRef<unknown>(null);
   const smoothedRef = useRef<RawLandmark[] | null>(null);
@@ -149,10 +150,13 @@ export function usePose(videoRef: React.RefObject<HTMLVideoElement | null>) {
         const gs = detectGestures(smoothed, now);
         setGesture(gs);
         setSkeletonLandmarks(buildSkeletonData(smoothed));
+        // Export full landmark array for skeleton overlay drawing
+        setRawLandmarks(smoothed.map(lm => [lm.x, lm.y, lm.z ?? 0, lm.visibility ?? 1]));
       } else {
         smoothedRef.current = null;
         setGesture({ jabDetected: false, crossDetected: false, blocking: false, dodgingLeft: false, dodgingRight: false });
         setSkeletonLandmarks([]);
+        setRawLandmarks(null);
       }
 
       rafRef.current = requestAnimationFrame(tick);
@@ -248,7 +252,7 @@ export function usePose(videoRef: React.RefObject<HTMLVideoElement | null>) {
     }));
   }
 
-  return { gesture, poseReady, cameraError, skeletonLandmarks };
+  return { gesture, poseReady, cameraError, skeletonLandmarks, rawLandmarks };
 }
 
 // Draw skeleton on canvas overlay
